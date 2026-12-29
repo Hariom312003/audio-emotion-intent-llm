@@ -38,7 +38,7 @@ inference/intent.py            Intent classifier (loads models/intent)
 training/train_intent.py       Fine-tunes the intent model
 data/intent_dataset/           Intent data and the script that generates it
 test_intent.py                 Prints intent predictions for sample sentences
-test_full_pipeline.py          Runs transcription, emotion and intent on a WAV file
+test_full_pipeline.py          Runs transcription, emotion and intent on a WAV file you pass in
 ```
 
 ## Setup

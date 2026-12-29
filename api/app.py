@@ -1,7 +1,8 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, HTTPException
 import shutil
 import os
 import uuid
+import soundfile as sf
 
 from inference.asr import transcribe_audio
 from inference.emotion import detect_emotion
@@ -17,18 +18,31 @@ UPLOAD_DIR = "temp_audio"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
+# A plain `def` runs in a worker thread, so a long transcription
+# does not block other requests.
 @app.post("/analyze")
-async def analyze_audio(file: UploadFile = File(...)):
-    # Save uploaded file
-    file_id = str(uuid.uuid4())
-    file_path = os.path.join(UPLOAD_DIR, f"{file_id}_{file.filename}")
+def analyze_audio(file: UploadFile = File(...)):
+    # Save under a random name; keep only the extension of the uploaded one
+    suffix = os.path.splitext(os.path.basename(file.filename or ""))[1]
+    file_path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}{suffix}")
 
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    try:
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
 
-    # -------- PIPELINE --------
-    # 1️⃣ ASR
-    text = transcribe_audio(file_path)
+        # -------- PIPELINE --------
+        # 1️⃣ ASR
+        try:
+            text = transcribe_audio(file_path)
+        except sf.SoundFileError:
+            raise HTTPException(
+                status_code=400,
+                detail="Could not read this audio. Send a WAV, FLAC, OGG or MP3 file."
+            )
+    finally:
+        # 🧹 Cleanup, also when something above fails
+        if os.path.exists(file_path):
+            os.remove(file_path)
 
     # 2️⃣ Translate Hindi -> English (safe for English too)
     translated_text = translate_to_english(text)
@@ -51,14 +65,9 @@ async def analyze_audio(file: UploadFile = File(...)):
 
     intent = detect_intent(translated_text)
 
-    # 🧹 Cleanup
-    if os.path.exists(file_path):
-        os.remove(file_path)
-
     return {
         "transcript": text,
         "translated_text": translated_text,
         "emotion": emotion,
         "intent": intent
     }
-
