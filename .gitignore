@@ -22,3 +22,6 @@ models/
 # Logs
 *.log
 
+
+# Uploaded audio while it is being processed
+temp_audio/
